@@ -168,6 +168,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   },
 };
 
+/** Canonical build order — tower buttons and the 1-5 keyboard shortcuts. */
+export const TOWER_ORDER: TowerId[] = ["pulse", "cannon", "frost", "rail", "barricade"];
+
 /* ------------------------------------------------------------------ */
 /* Enemies                                                               */
 /* ------------------------------------------------------------------ */

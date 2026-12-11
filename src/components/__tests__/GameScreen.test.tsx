@@ -10,8 +10,9 @@ import GameScreen from "@/components/GameScreen";
  * anyway), and requestAnimationFrame is driven synchronously a few frames so
  * the real loop body — engine update + renderer draw + reschedule — executes
  * during the test. The assertions prove the screen mounts, renders the HUD,
- * tower panel and overlay, and that the core mouse interactions (start, wave,
- * mute, restart) drive the engine through React without errors.
+ * tower panel and overlay, and that the core interactions (start, wave, mute,
+ * restart by mouse; build/upgrade/sell/repair by keyboard) drive the engine
+ * through React without errors.
  */
 
 function makeFakeContext2D(): CanvasRenderingContext2D {
@@ -111,6 +112,35 @@ describe("GameScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "RESTART" }));
     expect(screen.queryByRole("heading", { name: "TOWER DEFENSE" })).toBeNull();
     expect(screen.getByRole("button", { name: /START WAVE/ }).hasAttribute("disabled")).toBe(false);
+
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it("drives build, upgrade, sell and repair through keyboard shortcuts", () => {
+    render(<GameScreen />);
+
+    // "1" arms the pulse turret; pressing it again disarms.
+    const pulse = screen.getByRole("button", { name: /Pulse Repeater/ });
+    fireEvent.keyDown(window, { key: "1" });
+    expect(pulse.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(window, { key: "1" });
+    expect(pulse.getAttribute("aria-pressed")).toBe("false");
+
+    // "2" arms the mortar; Esc disarms whatever is armed.
+    const mortar = screen.getByRole("button", { name: /Mortar/ });
+    fireEvent.keyDown(window, { key: "2" });
+    expect(mortar.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(mortar.getAttribute("aria-pressed")).toBe("false");
+
+    // Letter keys hit the same engine actions the buttons call; with nothing
+    // selected and an intact hull, the engine's guards produce the messages.
+    fireEvent.keyDown(window, { key: "u" });
+    expect(screen.getByText("No tower selected")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "r" });
+    expect(screen.getByText(/full integrity/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "s" });
+    expect(screen.getByText("No tower selected")).toBeTruthy();
 
     expect(errorSpy).not.toHaveBeenCalled();
   });

@@ -13,10 +13,12 @@
  *    logic and audio meet; the engine itself never imports audio.
  *  - Wrap every action so the AudioContext is unlocked from a real user
  *    gesture before the corresponding sound plays.
+ *  - Own the keyboard shortcuts (additive to the mouse): 1-5 arm turret
+ *    types, U upgrade, S sell, R hull repair, Esc disarm.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { GAME_CONFIG } from "@/game/config";
+import { GAME_CONFIG, TOWER_ORDER } from "@/game/config";
 import { GameEngine } from "@/game/engine";
 import { createAudio, type GameAudio } from "@/game/audio";
 import type { GameEvent, HudData, SoundName, TowerId } from "@/game/types";
@@ -220,6 +222,31 @@ export function useGameEngine(): GameEngineApi {
       return next;
     });
   }, [unlockAudio]);
+
+  /* Keyboard shortcuts — additive to the mouse. Keys call the same engine
+   * actions the buttons call, so the fail-safe guards (wrong phase, no
+   * selection, insufficient funds) produce identical feedback. Modifier
+   * combos and auto-repeat are ignored so browser/OS shortcuts keep working. */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const key = event.key.toLowerCase();
+      if (key === "escape") {
+        setArmedTower(null);
+        return;
+      }
+      const slot = Number(key);
+      if (Number.isInteger(slot) && slot >= 1 && slot <= TOWER_ORDER.length) {
+        toggleArmed(TOWER_ORDER[slot - 1]);
+        return;
+      }
+      if (key === "u") upgradeSelected();
+      else if (key === "s") sellSelected();
+      else if (key === "r") repairHull();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleArmed, upgradeSelected, sellSelected, repairHull]);
 
   return {
     engine,

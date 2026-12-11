@@ -388,7 +388,7 @@ export class GameEngine {
     s.lives = this.config.economy.startLives;
     s.repairs += 1;
     events.push({ type: "hullRepaired", repaired, cost, hullLeft: s.lives });
-    this.setMessage(`Hull repaired +${repaired} (-${cost}cr)`, "info");
+    this.setMessage("Hull integrity restored", "info");
     return this.finish(events);
   }
 

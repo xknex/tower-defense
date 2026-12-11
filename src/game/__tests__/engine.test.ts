@@ -692,6 +692,7 @@ describe("hull repair", () => {
     expect(engine.getState().lives).toBe(GAME_CONFIG.economy.startLives);
     expect(engine.getState().money).toBe(500 - GAME_CONFIG.repair.baseCost);
     expect(engine.getState().repairs).toBe(1);
+    expect(engine.getHudData().message?.text).toBe("Hull integrity restored");
     expect(engine.getHudData().repairCost).toBe(
       GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep,
     );

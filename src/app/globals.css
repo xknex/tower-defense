@@ -274,33 +274,56 @@ button {
 }
 
 /* ------------------------------------------------------------------ */
-/* Tower panel                                                         */
+/* Tower panel — compact control bar                                  */
 /* ------------------------------------------------------------------ */
+
+/* Key hint badge shared by tower cards and action buttons. */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  padding: 1px 4px;
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.04);
+}
 
 .panel {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 10px;
   background: rgba(10, 14, 22, 0.85);
   border: 1px solid var(--border);
   padding: 10px 14px;
+}
+
+.panel-main {
+  display: flex;
+  gap: 12px;
   align-items: stretch;
 }
 
 .panel-towers {
   display: flex;
-  gap: 8px;
-  flex: 1.4;
+  gap: 6px;
+  flex: 1.2;
+  flex-wrap: wrap;
 }
 
+/* Single-line tower button: [key] name cost — the blurb lives in the tooltip. */
 .tower-card {
   flex: 1;
+  min-width: 128px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: flex-start;
+  align-items: center;
+  gap: 6px;
   background: var(--panel-raised);
   border: 1px solid var(--border);
-  padding: 8px 10px;
+  padding: 7px 9px;
   cursor: pointer;
   text-align: left;
   transition: border-color 120ms ease, box-shadow 120ms ease;
@@ -315,14 +338,21 @@ button {
   box-shadow: 0 0 12px rgba(25, 230, 224, 0.35), inset 0 0 8px rgba(25, 230, 224, 0.08);
 }
 
+.tower-card-armed .kbd {
+  color: var(--cyan);
+  border-color: rgba(25, 230, 224, 0.6);
+}
+
 .tower-card-poor .tower-card-cost {
   color: var(--red);
 }
 
 .tower-card-name {
+  flex: 1;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .tower-card-cost {
@@ -330,59 +360,45 @@ button {
   color: var(--amber);
 }
 
-.tower-card-blurb {
-  font-size: 9px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
+/* Selected-tower strip — only rendered while something is selected. */
 .panel-selected {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  padding: 0 14px;
-  justify-content: center;
+  padding-left: 12px;
+  font-size: 11px;
 }
 
-.panel-selected-head {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
+.panel-selected-name {
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
 }
 
-.panel-selected-stats {
-  display: flex;
-  gap: 14px;
-  font-size: 11px;
-  color: var(--muted);
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.panel-selected-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.panel-selected-empty {
-  font-size: 11px;
-  line-height: 1.5;
-}
-
+/* Horizontal action row: Start Wave · Pause · Repair · Restart. */
 .panel-controls {
-  flex: 1;
   display: flex;
-  flex-direction: column;
   gap: 8px;
-  justify-content: center;
+  flex-wrap: wrap;
 }
 
 .panel-controls .btn {
-  width: 100%;
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -390,12 +406,8 @@ button {
 /* ------------------------------------------------------------------ */
 
 @media (max-width: 720px) {
-  .panel {
+  .panel-main {
     flex-direction: column;
-  }
-
-  .panel-towers {
-    flex-wrap: wrap;
   }
 
   .tower-card {
@@ -404,9 +416,8 @@ button {
 
   .panel-selected {
     border-left: none;
-    border-right: none;
+    padding-left: 0;
     border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: 10px 0;
+    padding-top: 10px;
   }
 }
