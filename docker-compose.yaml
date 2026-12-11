@@ -13,6 +13,14 @@ services:
     restart: unless-stopped
     ports:
       - "${TD_BIND:-127.0.0.1}:${TD_PORT:-8081}:3000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3000/healthz || exit 1"]
       interval: 30s
