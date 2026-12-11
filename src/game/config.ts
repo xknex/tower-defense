@@ -5,6 +5,9 @@
  * Tuning guide:
  *  - Balance (tower/enemy/wave/economy numbers) lives in TOWERS, ENEMIES,
  *    WAVES and ECONOMY below. Change numbers here only; no logic needs edits.
+ *  - Endless progression lives in STAGES (per-stage scaling + path pool size)
+ *    and SCORING (breach penalty). Stage s re-runs the wave template on a new
+ *    path; kills/wave clears/stage clears add score, breaches deduct.
  *  - Layout lives in GRID and PATH_WAYPOINTS. PATH_WAYPOINTS are grid cell
  *    coordinates [col, row]; the first entry is the entry point (often on an
  *    edge), the last is the exit. Segments must be axis-aligned.
@@ -25,6 +28,8 @@ import type {
   EnemyDef,
   EnemyId,
   GridConfig,
+  ScoringConfig,
+  StagesConfig,
   TowerDef,
   TowerId,
   WaveDef,
@@ -48,6 +53,9 @@ export const GRID: GridConfig = {
  *
  * Shape: an S-route with two switchbacks — long enough for layered defense,
  * short enough that late-wave bosses still cross in ~1 minute.
+ *
+ * This is the stage-1 path. Later stages use procedurally generated paths from
+ * a deterministic pool (path.ts: buildPathPool), stage s -> pool[(s-1) % size].
  */
 export const PATH_WAYPOINTS: readonly (readonly [number, number])[] = [
   [0, 2],
@@ -71,12 +79,14 @@ export const BOARD = {
 /* ------------------------------------------------------------------ */
 
 /**
- * Four towers with clear trade-offs:
- *  - pulse:  cheap, fast, weak single target (early-game backbone)
- *  - cannon: slow, heavy, splash damage (crowd control at choke points)
- *  - frost:  no damage, area slow field (force multiplier; pairs with anything)
- *  - rail:   expensive, very long range, slow, huge single-target damage
- *            (boss killer)
+ * Five structures with clear trade-offs:
+ *  - pulse:     cheap, fast, weak single target (early-game backbone)
+ *  - cannon:    slow, heavy, splash damage (crowd control at choke points)
+ *  - frost:     no damage, area slow field (force multiplier; pairs with anything)
+ *  - rail:      expensive, very long range, slow, huge single-target damage
+ *               (boss killer)
+ *  - barricade: the only structure buildable ON the path; blocks enemies who
+ *               must break it (block-and-fight). Upgrades add HP and thorns.
  */
 export const TOWERS: Record<TowerId, TowerDef> = {
   pulse: {
@@ -139,6 +149,21 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     ],
     upgradeCosts: [140, 240],
   },
+  barricade: {
+    id: "barricade",
+    name: "Barricade",
+    blurb: "Blocks the path. Enemies must break it. Upgrade for HP + thorns.",
+    kind: "structure",
+    cost: 40,
+    color: "#3b3f37",
+    accent: "#ffd24a",
+    levels: [
+      { damage: 0, range: 0, fireInterval: 0, maxHp: 150, thorns: 0 },
+      { damage: 0, range: 0, fireInterval: 0, maxHp: 300, thorns: 5 },
+      { damage: 0, range: 0, fireInterval: 0, maxHp: 500, thorns: 12 },
+    ],
+    upgradeCosts: [30, 50],
+  },
 };
 
 /* ------------------------------------------------------------------ */
@@ -150,13 +175,15 @@ export const TOWERS: Record<TowerId, TowerDef> = {
  *  - runner: fast, fragile (stresses single-target DPS and slow coverage)
  *  - grunt:  baseline foot soldier
  *  - tank:   slow, armored (stresses sustained damage and splash)
- *  - boss:   huge HP, appears in later waves (mid-boss on wave 5, final on 10)
+ *  - boss:   huge HP, appears in later waves (mid-boss on wave 5, finale on 12)
+ *
+ * attack = damage per second dealt to barricades while an enemy is blocked.
  */
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
-  runner: { id: "runner", name: "Stinger", hp: 32, speed: 95, reward: 5, radius: 7, color: "#b8963a", accent: "#19e6e0" },
-  grunt: { id: "grunt", name: "Skitterer", hp: 70, speed: 62, reward: 8, radius: 9, color: "#4a5058", accent: "#ff8a3c" },
-  tank: { id: "tank", name: "Carapace", hp: 340, speed: 38, reward: 22, radius: 12, color: "#39424e", accent: "#ffd24a" },
-  boss: { id: "boss", name: "Warlord", hp: 2600, speed: 26, reward: 150, radius: 17, color: "#6b1e23", accent: "#ff5522" },
+  runner: { id: "runner", name: "Stinger", hp: 32, speed: 95, reward: 5, attack: 8, radius: 7, color: "#b8963a", accent: "#19e6e0" },
+  grunt: { id: "grunt", name: "Skitterer", hp: 70, speed: 62, reward: 8, attack: 12, radius: 9, color: "#4a5058", accent: "#ff8a3c" },
+  tank: { id: "tank", name: "Carapace", hp: 340, speed: 38, reward: 22, attack: 25, radius: 12, color: "#39424e", accent: "#ffd24a" },
+  boss: { id: "boss", name: "Warlord", hp: 2600, speed: 26, reward: 150, attack: 60, radius: 17, color: "#6b1e23", accent: "#ff5522" },
 };
 
 /* ------------------------------------------------------------------ */
@@ -164,12 +191,14 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 /* ------------------------------------------------------------------ */
 
 /**
- * Ten waves, player-started. Difficulty curve:
+ * Twelve waves per stage, player-started. Difficulty curve:
  *  - waves 1-3 teach one tower type each; easily handled by 2-3 pulse towers
  *  - wave 5 brings a weakened mid-boss (hpMult 0.55) as a DPS check
  *  - waves 6-9 mix tanks + swarms; require splash + slows + upgrades
- *  - wave 10 is the final push: full-HP boss, tank escort, runner swarm
+ *  - wave 10 is the stage boss check: full-HP boss, tank escort, runner swarm
+ *  - waves 11-12 escalate to the stage finale (twin Warlords on wave 12)
  * hpMult scales every enemy of the wave; rewards are wave-clear bonuses.
+ * After wave 12 the stage clears and the next stage begins (see STAGES).
  */
 export const WAVES: WaveDef[] = [
   { groups: [{ type: "grunt", count: 6, interval: 1.1 }], hpMult: 1.0, reward: 25 },
@@ -182,6 +211,8 @@ export const WAVES: WaveDef[] = [
   { groups: [{ type: "grunt", count: 14, interval: 0.7 }, { type: "tank", count: 4, interval: 1.8 }, { type: "runner", count: 8, interval: 0.55 }], hpMult: 1.0, reward: 85 },
   { groups: [{ type: "tank", count: 8, interval: 1.4 }, { type: "runner", count: 12, interval: 0.5 }], hpMult: 1.15, reward: 100 },
   { groups: [{ type: "boss", count: 1, interval: 1.0 }, { type: "tank", count: 6, interval: 1.5 }, { type: "runner", count: 14, interval: 0.5 }], hpMult: 1.2, reward: 120 },
+  { groups: [{ type: "tank", count: 10, interval: 1.3 }, { type: "grunt", count: 12, interval: 0.7 }, { type: "runner", count: 10, interval: 0.5 }], hpMult: 1.25, reward: 140 },
+  { groups: [{ type: "boss", count: 2, interval: 6.0 }, { type: "tank", count: 8, interval: 1.4 }, { type: "runner", count: 16, interval: 0.45 }], hpMult: 1.3, reward: 180 },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -192,6 +223,40 @@ export const ECONOMY: EconomyConfig = {
   startMoney: 130, // buys 2 pulse towers + change, or 1 cannon + 1 pulse
   startLives: 20, // every leaked enemy costs exactly one life
   sellRefund: 0.6, // 60% of total invested returned on sell
+};
+
+/* ------------------------------------------------------------------ */
+/* Endless stages                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Endless progression: each stage re-runs the WAVES template on a new path
+ * with scaled enemies. Stage s uses path pool index (s-1) % pathPoolSize;
+ * the pool is generated deterministically in path.ts (buildPathPool).
+ * All scaling is multiplicative and tunable here — stages 1-3 stay easy.
+ */
+export const STAGES: StagesConfig = {
+  pathPoolSize: 255, // user cap: 255 distinct paths, unique per stage per cycle
+  hpScaleBase: 1.18, // enemy HP *= 1.18^(stage-1)
+  speedScaleBase: 1.02, // enemy speed *= 1.02^(stage-1), capped below
+  speedScaleCap: 1.3, // speed never scales past 130%
+  countBonusPerStage: 1, // +1 enemy per spawn group per stage...
+  countBonusCap: 6, // ...capped at +6
+  rewardScalePerStage: 0.1, // kill/wave rewards *= 1 + 0.1*(stage-1)
+  stageClearBonus: 100, // score for clearing stage s: 100 * s
+};
+
+/* ------------------------------------------------------------------ */
+/* Scoring                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Score rules: kills add the (scaled) enemy reward, wave clears add the
+ * (scaled) wave reward, stage clears add stageClearBonus * stage. Breaches
+ * deduct reward * breachPenaltyMult. Score floors at 0 (never negative).
+ */
+export const SCORING: ScoringConfig = {
+  breachPenaltyMult: 2, // a leak costs twice the enemy's reward in score
 };
 
 /* ------------------------------------------------------------------ */
@@ -264,7 +329,8 @@ export const AUDIO: AudioSettings = {
     sell: { waveform: "square", freqFrom: 600, freqTo: 240, duration: 0.1, gain: 0.28 },
     waveStart: { waveform: "triangle", freqFrom: 220, freqTo: 440, duration: 0.25, gain: 0.3 },
     invalid: { waveform: "square", freqFrom: 160, freqTo: 110, duration: 0.12, gain: 0.3 },
-    win: { waveform: "triangle", freqFrom: 330, freqTo: 990, duration: 0.6, gain: 0.35 },
+    stageClear: { waveform: "triangle", freqFrom: 330, freqTo: 990, duration: 0.7, gain: 0.35 },
+    barricadeDestroyed: { noise: true, freqFrom: 0, freqTo: 0, duration: 0.3, gain: 0.4, noiseCutoff: 700 },
     lose: { waveform: "sawtooth", freqFrom: 330, freqTo: 80, duration: 0.7, gain: 0.35 },
   },
 };
@@ -280,6 +346,8 @@ export interface GameConfig {
   enemies: Record<EnemyId, EnemyDef>;
   waves: WaveDef[];
   economy: EconomyConfig;
+  stages: StagesConfig;
+  scoring: ScoringConfig;
   palette: typeof PALETTE;
   audio: AudioSettings;
 }
@@ -293,6 +361,8 @@ export const GAME_CONFIG: GameConfig = {
   enemies: ENEMIES,
   waves: WAVES,
   economy: ECONOMY,
+  stages: STAGES,
+  scoring: SCORING,
   palette: PALETTE,
   audio: AUDIO,
 };

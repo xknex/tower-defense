@@ -299,6 +299,38 @@ function drawTower(ctx: CanvasRenderingContext2D, tower: Tower, config: GameConf
     circle(ctx, cx, cy, stats.range);
     ctx.stroke();
     ctx.restore();
+  } else if (tower.type === "barricade") {
+    // Wall block across the tile: dark plate, amber hazard stripes, glow edge.
+    ctx.fillStyle = def.color; // #3b3f37
+    roundedRect(ctx, cx - 20, cy - 14, 40, 28, 5);
+    ctx.fill();
+    ctx.strokeStyle = "#0c0e0a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Diagonal hazard stripes, clipped to the block.
+    ctx.save();
+    roundedRect(ctx, cx - 20, cy - 14, 40, 28, 5);
+    ctx.clip();
+    ctx.strokeStyle = def.accent; // amber #ffd24a
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = -2; i <= 2; i++) {
+      ctx.moveTo(cx + i * 14 - 14, cy + 20);
+      ctx.lineTo(cx + i * 14 + 14, cy - 20);
+    }
+    ctx.stroke();
+    ctx.restore();
+    // Glowing edge so it reads as "built", not scenery.
+    ctx.save();
+    ctx.strokeStyle = def.accent;
+    ctx.shadowColor = def.accent;
+    ctx.shadowBlur = 8;
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 1.5;
+    roundedRect(ctx, cx - 20, cy - 14, 40, 28, 5);
+    ctx.stroke();
+    ctx.restore();
   } else {
     // rail: tall slender body, long thin barrel, near-white core line.
     ctx.fillStyle = def.color; // #2c2f27
@@ -331,6 +363,26 @@ function drawTower(ctx: CanvasRenderingContext2D, tower: Tower, config: GameConf
   for (let i = 0; i < tower.level; i++) {
     circle(ctx, cx - 8 + i * 8, cy + 16, 2);
     ctx.fill();
+  }
+
+  // Structure HP bar (only when damaged), above the block.
+  if (def.kind === "structure" && tower.hp != null) {
+    const maxHp = def.levels[tower.level - 1].maxHp ?? 0;
+    if (maxHp > 0 && tower.hp < maxHp) {
+      const frac = Math.max(0, tower.hp / maxHp);
+      const w = 36;
+      const x = cx - w / 2;
+      const y = cy - 22;
+      ctx.fillStyle = config.palette.hpBarBg;
+      ctx.fillRect(x - 1, y - 1, w + 2, 5);
+      ctx.fillStyle =
+        frac > 0.5
+          ? config.palette.hpBarHigh
+          : frac > 0.25
+            ? config.palette.hpBarMid
+            : config.palette.hpBarLow;
+      ctx.fillRect(x, y, w * frac, 3);
+    }
   }
 
   ctx.restore();
@@ -564,9 +616,11 @@ function drawHover(ctx: CanvasRenderingContext2D, input: RenderInput): void {
   const def = config.towers[ghostTower];
   const occupied = state.towers.some((t) => t.col === hover.col && t.row === hover.row);
   const onPath = input.path.cells.has(`${hover.col},${hover.row}`);
+  // Placement rule: barricades (structures) go ON the path, turrets OFF it.
+  const pathRule = def.kind === "structure" ? onPath : !onPath;
   const affordable = state.money >= def.cost;
   const buildable = state.phase === "ready" || state.phase === "running" || state.phase === "paused";
-  const valid = !occupied && !onPath && affordable && buildable;
+  const valid = !occupied && pathRule && affordable && buildable;
 
   const x = hover.col * tile;
   const y = hover.row * tile;
@@ -583,8 +637,8 @@ function drawHover(ctx: CanvasRenderingContext2D, input: RenderInput): void {
 
   // Ghost tower + range preview.
   drawTower(ctx, { id: -1, type: ghostTower, col: hover.col, row: hover.row, level: 1, cooldown: 0, invested: 0, angle: 0, targetId: null }, config, true);
-  if (valid) {
-    const stats = def.levels[0];
+  const stats = def.levels[0];
+  if (valid && stats.range > 0) {
     ctx.globalAlpha = 0.5;
     ctx.strokeStyle = config.palette.rangeRing;
     ctx.lineWidth = 1.5;

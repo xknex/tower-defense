@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Hud — the top status bar: wave / lives / credits / kills, transient feedback
- * messages, and the mute toggle. Pure presentation; all values come from the
- * HudData snapshot. Colors follow the gallery's terminal-HUD language:
- * cyan labels, amber values, monospace type, chamfered panel.
+ * Hud — the top status bar: stage / wave / score / lives / credits / kills,
+ * transient feedback messages, and the mute toggle. Pure presentation; all
+ * values come from the HudData snapshot. Colors follow the gallery's
+ * terminal-HUD language: cyan labels, amber values, monospace type,
+ * chamfered panel.
  */
 
 import type { HudData } from "@/game/types";
@@ -21,11 +22,19 @@ export default function Hud({ hud, muted, onToggleMute }: HudProps) {
     <div className="hud chamfer" role="status">
       <div className="hud-stats">
         <div className="hud-stat">
+          <span className="hud-label">STAGE</span>
+          <span className="hud-value hud-cyan">{hud.stage}</span>
+        </div>
+        <div className="hud-stat">
           <span className="hud-label">WAVE</span>
           <span className="hud-value hud-cyan">
             {hud.wave === 0 ? "—" : hud.wave}
             <span className="hud-dim">/{hud.waveTotal}</span>
           </span>
+        </div>
+        <div className="hud-stat">
+          <span className="hud-label">SCORE</span>
+          <span className="hud-value hud-amber">{hud.score}</span>
         </div>
         <div className="hud-stat">
           <span className="hud-label">LIVES</span>

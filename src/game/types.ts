@@ -11,28 +11,30 @@
 /* ------------------------------------------------------------------ */
 
 /** Tower types. Extend by adding an entry to TOWERS in config.ts. */
-export type TowerId = "pulse" | "cannon" | "frost" | "rail";
+export type TowerId = "pulse" | "cannon" | "frost" | "rail" | "barricade";
 
 /** Enemy types. Extend by adding an entry to ENEMIES in config.ts. */
 export type EnemyId = "runner" | "grunt" | "tank" | "boss";
 
 /**
  * Game phases:
- *  - ready    initial state, intro overlay shown, building allowed
- *  - running  normal play (waves may or may not be active)
- *  - paused   simulation frozen, overlay shown
- *  - won      all waves survived
- *  - lost     lives reached zero
+ *  - ready      initial state, intro overlay shown, building allowed
+ *  - running    normal play (waves may or may not be active)
+ *  - paused     simulation frozen, overlay shown
+ *  - stageClear all waves of the current stage survived; overlay + CONTINUE
+ *  - lost       lives reached zero (the only end state — the game is endless)
  */
-export type GamePhase = "ready" | "running" | "paused" | "won" | "lost";
+export type GamePhase = "ready" | "running" | "paused" | "stageClear" | "lost";
 
 /**
  * How a tower deals damage:
  *  - projectile  fires a travelling shot (pulse, cannon)
  *  - hitscan     instant beam to the target (rail)
  *  - aura        passive field effect, no shots (frost)
+ *  - structure   passive block-and-fight wall (barricade): never targets,
+ *                never fires; enemies stop at it and deal damage to it
  */
-export type TowerKind = "projectile" | "hitscan" | "aura";
+export type TowerKind = "projectile" | "hitscan" | "aura" | "structure";
 
 /* ------------------------------------------------------------------ */
 /* Configuration shapes (filled in by config.ts)                        */
@@ -68,6 +70,10 @@ export interface TowerLevelStats {
   slowFactor?: number;
   /** Seconds a slow lingers after an enemy leaves the aura. */
   slowDuration?: number;
+  /** Structure hit points at this level (structures only). */
+  maxHp?: number;
+  /** Damage reflected back to attackers per second (structures only). */
+  thorns?: number;
 }
 
 export interface TowerDef {
@@ -97,6 +103,8 @@ export interface EnemyDef {
   speed: number;
   /** Credits awarded on kill. */
   reward: number;
+  /** Damage per second dealt to structures (barricades) while blocked. */
+  attack: number;
   /** Draw radius in px; also used for projectile impact tests. */
   radius: number;
   color: string;
@@ -123,6 +131,32 @@ export interface EconomyConfig {
   startLives: number;
   /** Fraction of a tower's total invested cost returned when selling. */
   sellRefund: number;
+}
+
+/** Endless-stage scaling knobs (see STAGES in config.ts). */
+export interface StagesConfig {
+  /** Size of the deterministic path pool; stage s uses pool[(s-1) % size]. */
+  pathPoolSize: number;
+  /** Enemy HP multiplier base per stage: hp * hpScaleBase^(stage-1). */
+  hpScaleBase: number;
+  /** Enemy speed multiplier base per stage (capped by speedScaleCap). */
+  speedScaleBase: number;
+  /** Hard cap on the speed multiplier. */
+  speedScaleCap: number;
+  /** Extra enemies per spawn group, per stage (capped by countBonusCap). */
+  countBonusPerStage: number;
+  /** Cap on the per-group count bonus. */
+  countBonusCap: number;
+  /** Kill/wave reward growth per stage: rewards *= 1 + x*(stage-1). */
+  rewardScalePerStage: number;
+  /** Score for clearing stage s: stageClearBonus * s. */
+  stageClearBonus: number;
+}
+
+/** Score rules (see SCORING in config.ts). */
+export interface ScoringConfig {
+  /** Breach penalty = enemy reward * breachPenaltyMult (score floors at 0). */
+  breachPenaltyMult: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -158,6 +192,8 @@ export interface Tower {
   angle: number;
   /** Id of the current target, for rendering. */
   targetId: number | null;
+  /** Current hit points (structures only; undefined for other towers). */
+  hp?: number;
 }
 
 export interface Projectile {
@@ -184,9 +220,13 @@ export interface SpawnGroup {
 /** The complete mutable simulation state, owned by GameEngine. */
 export interface GameState {
   phase: GamePhase;
+  /** Current stage (1-based). Endless: stages repeat with escalating difficulty. */
+  stage: number;
   money: number;
   lives: number;
-  /** Waves started so far (1-based; 0 before the first wave). */
+  /** Cross-stage score: kills and wave/stage clears add, breaches deduct. */
+  score: number;
+  /** Waves started so far in the current stage (1-based; 0 before the first). */
   wave: number;
   waveActive: boolean;
   enemies: Enemy[];
@@ -228,6 +268,7 @@ export interface Effect {
 export type InvalidReason =
   | "outOfBounds"
   | "onPath"
+  | "offPath"
   | "occupied"
   | "insufficientFunds"
   | "wrongPhase";
@@ -246,8 +287,9 @@ export type GameEvent =
   | { type: "lifeLost"; livesLeft: number }
   | { type: "waveStarted"; wave: number }
   | { type: "waveCleared"; wave: number; bonus: number }
+  | { type: "stageCleared"; stage: number; bonus: number }
+  | { type: "barricadeDestroyed" }
   | { type: "invalid"; reason: InvalidReason }
-  | { type: "won" }
   | { type: "lost" };
 
 export interface HudMessage {
@@ -259,9 +301,11 @@ export interface HudMessage {
  *  change so React never reads mutable engine state directly. */
 export interface HudData {
   phase: GamePhase;
+  stage: number;
   money: number;
   lives: number;
-  /** Waves started so far (1-based; 0 before the first wave). */
+  score: number;
+  /** Waves started so far in the current stage (1-based; 0 before the first). */
   wave: number;
   waveTotal: number;
   waveActive: boolean;
@@ -276,6 +320,8 @@ export interface HudData {
     sellValue: number;
     damage: number;
     range: number;
+    /** Set for structures (barricades) instead of damage/range readouts. */
+    structure: { hp: number; maxHp: number; thorns: number } | null;
   } | null;
   message: HudMessage | null;
   /** Whether building/upgrading is allowed in the current phase. */
@@ -298,7 +344,8 @@ export type SoundName =
   | "sell"
   | "waveStart"
   | "invalid"
-  | "win"
+  | "stageClear"
+  | "barricadeDestroyed"
   | "lose";
 
 /** Declarative description of one procedural sound. */

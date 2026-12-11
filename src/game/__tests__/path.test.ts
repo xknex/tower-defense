@@ -5,7 +5,14 @@
 
 import { describe, expect, it } from "vitest";
 import { GRID, PATH_WAYPOINTS } from "@/game/config";
-import { buildPath, cellKey, pathLength, pointAtDistance } from "@/game/path";
+import {
+  buildPath,
+  buildPathPool,
+  cellKey,
+  pathLength,
+  pointAtDistance,
+  waypointsForStage,
+} from "@/game/path";
 
 describe("path geometry", () => {
   it("covers exactly the configured route cells", () => {
@@ -64,5 +71,49 @@ describe("path geometry", () => {
         GRID.tile,
       ),
     ).toThrow();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Stage path pool                                                      */
+/* ------------------------------------------------------------------ */
+
+describe("stage path pool", () => {
+  const sig = (wp: readonly (readonly [number, number])[]) =>
+    wp.map((p) => p.join(",")).join(";");
+
+  it("generates exactly `size` distinct, valid paths deterministically", () => {
+    const pool = buildPathPool(255, GRID, PATH_WAYPOINTS);
+    expect(pool).toHaveLength(255);
+
+    // All 255 entries are distinct.
+    const sigs = pool.map(sig);
+    expect(new Set(sigs).size).toBe(255);
+
+    // Deterministic: the same call returns the cached, frozen pool.
+    const again = buildPathPool(255, GRID, PATH_WAYPOINTS);
+    expect(again).toBe(pool);
+
+    // Every entry is a valid path whose cells never repeat (no self-crossings).
+    for (const wp of pool) {
+      const geometry = buildPath(wp, GRID.tile);
+      const ordered = geometry.cellsOrdered;
+      expect(new Set(ordered).size).toBe(ordered.length);
+    }
+  });
+
+  it("keeps the hand-authored route first and cycles by stage", () => {
+    const pool = buildPathPool(255, GRID, PATH_WAYPOINTS);
+    expect(waypointsForStage(1, pool)).toBe(PATH_WAYPOINTS);
+    expect(waypointsForStage(2, pool)).toBe(pool[1]);
+    expect(waypointsForStage(5, pool)).toBe(pool[4]);
+    // Stage 256 wraps back to the first path.
+    expect(waypointsForStage(256, pool)).toBe(PATH_WAYPOINTS);
+    // Stage 0 / negative clamp to the first path.
+    expect(waypointsForStage(0, pool)).toBe(PATH_WAYPOINTS);
+  });
+
+  it("throws on an empty pool", () => {
+    expect(() => waypointsForStage(1, [])).toThrow();
   });
 });

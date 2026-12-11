@@ -17,7 +17,15 @@
  */
 
 import { GAME_CONFIG, type GameConfig } from "./config";
-import { buildPath, cellKey, pointAtDistance, type PathGeometry } from "./path";
+import {
+  buildPath,
+  buildPathPool,
+  cellKey,
+  pointAtDistance,
+  waypointsForStage,
+  type PathGeometry,
+  type WaypointList,
+} from "./path";
 import type {
   Effect,
   EffectKind,
@@ -45,7 +53,12 @@ const MAX_STEP = 0.1;
 
 export class GameEngine {
   private readonly config: GameConfig;
-  private readonly path: PathGeometry;
+  /** Deterministic path pool; stage s uses pool[(s-1) % pool.length]. */
+  private readonly pathPool: readonly WaypointList[];
+  /** The current stage's path geometry (rebuilt on every stage change). */
+  private path: PathGeometry;
+  /** cellKey -> walking-order index of that path cell (rebuilt with the path). */
+  private pathCellIndex: Map<string, number>;
   private state: GameState;
   private nextId = 1;
   private listeners: Array<() => void> = [];
@@ -53,7 +66,9 @@ export class GameEngine {
 
   constructor(config: GameConfig = GAME_CONFIG) {
     this.config = config;
-    this.path = buildPath(config.pathWaypoints, config.grid.tile);
+    this.pathPool = buildPathPool(config.stages.pathPoolSize, config.grid, config.pathWaypoints);
+    this.path = buildPath(waypointsForStage(1, this.pathPool), config.grid.tile);
+    this.pathCellIndex = this.buildCellIndex(this.path);
     this.state = this.freshState("ready");
   }
 
@@ -98,12 +113,18 @@ export class GameEngine {
         sellValue: Math.floor(tower.invested * this.config.economy.sellRefund),
         damage: stats.damage,
         range: stats.range,
+        structure:
+          def.kind === "structure"
+            ? { hp: tower.hp ?? 0, maxHp: stats.maxHp ?? 0, thorns: stats.thorns ?? 0 }
+            : null,
       };
     }
     return {
       phase: s.phase,
+      stage: s.stage,
       money: s.money,
       lives: s.lives,
+      score: s.score,
       wave: s.wave,
       waveTotal: this.config.waves.length,
       waveActive: s.waveActive,
@@ -143,6 +164,28 @@ export class GameEngine {
   }
 
   /**
+   * stageClear -> running (the overlay's CONTINUE button). The next stage
+   * starts on a fresh board: wave 0, lives restored, no structures carried
+   * over. Credits, score and the kill counter carry across stages.
+   */
+  continueStage(): GameEvent[] {
+    const s = this.state;
+    if (s.phase !== "stageClear") return [];
+    const nextStage = s.stage + 1;
+    this.path = buildPath(waypointsForStage(nextStage, this.pathPool), this.config.grid.tile);
+    this.pathCellIndex = this.buildCellIndex(this.path);
+    this.state = this.freshState("running", {
+      stage: nextStage,
+      money: s.money,
+      score: s.score,
+      kills: s.kills,
+    });
+    this.setMessage(`Stage ${nextStage} — hold the line`, "info");
+    this.syncHud();
+    return [];
+  }
+
+  /**
    * Begin the next wave. Only allowed while running, between waves, with
    * waves remaining. Any misuse is a safe no-op (with feedback), never a
    * crash or a double-start.
@@ -166,9 +209,10 @@ export class GameEngine {
     }
     s.wave += 1;
     const def = this.config.waves[s.wave - 1];
+    const bonus = this.stageCountBonus();
     s.spawnGroups = def.groups.map((g) => ({
       type: g.type,
-      remaining: g.count,
+      remaining: g.count + bonus,
       timer: FIRST_SPAWN_DELAY,
       interval: g.interval,
     }));
@@ -183,9 +227,10 @@ export class GameEngine {
   /* ---------------------------------------------------------------- */
 
   /**
-   * Place a tower on a grid cell. Validates phase, bounds, path occupancy,
-   * duplicate towers and funds; every failure emits an `invalid` event with a
-   * reason and a HUD message, and leaves state untouched.
+   * Place a tower on a grid cell. Validates phase, bounds, path rules
+   * (barricades on the path, turrets off it), duplicate towers and funds;
+   * every failure emits an `invalid` event with a reason and a HUD message,
+   * and leaves state untouched.
    */
   placeTower(type: TowerId, col: number, row: number): GameEvent[] {
     const events: GameEvent[] = [];
@@ -203,7 +248,13 @@ export class GameEngine {
       this.raiseInvalid("outOfBounds", events);
       return this.finish(events);
     }
-    if (this.path.cells.has(cellKey(col, row))) {
+    const onPath = this.path.cells.has(cellKey(col, row));
+    if (onPath && def.kind !== "structure") {
+      // Turrets may not stand on the enemy path; only barricades may.
+      this.raiseInvalid("offPath", events);
+      return this.finish(events);
+    }
+    if (!onPath && def.kind === "structure") {
       this.raiseInvalid("onPath", events);
       return this.finish(events);
     }
@@ -216,7 +267,7 @@ export class GameEngine {
       return this.finish(events);
     }
     s.money -= def.cost;
-    s.towers.push({
+    const tower: Tower = {
       id: this.nextId++,
       type,
       col,
@@ -226,7 +277,9 @@ export class GameEngine {
       invested: def.cost,
       angle: 0,
       targetId: null,
-    });
+    };
+    if (def.kind === "structure") tower.hp = def.levels[0].maxHp ?? 0;
+    s.towers.push(tower);
     events.push({ type: "towerPlaced", towerType: type });
     this.setMessage(`${def.name} deployed`, "info");
     return this.finish(events);
@@ -268,6 +321,10 @@ export class GameEngine {
     s.money -= cost;
     tower.level += 1;
     tower.invested += cost;
+    if (def.kind === "structure") {
+      // Upgrading a barricade restores it to the new level's full HP.
+      tower.hp = def.levels[tower.level - 1].maxHp ?? tower.hp;
+    }
     events.push({ type: "towerUpgraded", towerType: tower.type, level: tower.level });
     this.setMessage(`${def.name} upgraded to level ${tower.level}`, "info");
     return this.finish(events);
@@ -331,11 +388,16 @@ export class GameEngine {
   /* Internals                                                          */
   /* ---------------------------------------------------------------- */
 
-  private freshState(phase: GamePhase): GameState {
+  private freshState(
+    phase: GamePhase,
+    carry?: { stage: number; money: number; score: number; kills: number },
+  ): GameState {
     return {
       phase,
-      money: this.config.economy.startMoney,
+      stage: carry?.stage ?? 1,
+      money: carry?.money ?? this.config.economy.startMoney,
       lives: this.config.economy.startLives,
+      score: carry?.score ?? 0,
       wave: 0,
       waveActive: false,
       enemies: [],
@@ -347,8 +409,39 @@ export class GameEngine {
       message: null,
       messageTtl: 0,
       time: 0,
-      kills: 0,
+      kills: carry?.kills ?? 0,
     };
+  }
+
+  /** cellKey -> walking-order index, for barricade blocking lookups. */
+  private buildCellIndex(path: PathGeometry): Map<string, number> {
+    const index = new Map<string, number>();
+    path.cellsOrdered.forEach((key, i) => index.set(key, i));
+    return index;
+  }
+
+  /* ---- endless-stage scaling (see STAGES in config.ts) ---- */
+
+  /** Enemy HP multiplier for the current stage. */
+  private stageHpMult(): number {
+    return Math.pow(this.config.stages.hpScaleBase, this.state.stage - 1);
+  }
+
+  /** Enemy speed multiplier for the current stage (hard-capped). */
+  private stageSpeedMult(): number {
+    const st = this.config.stages;
+    return Math.min(st.speedScaleCap, Math.pow(st.speedScaleBase, this.state.stage - 1));
+  }
+
+  /** Kill/wave reward multiplier for the current stage. */
+  private stageRewardMult(): number {
+    return 1 + this.config.stages.rewardScalePerStage * (this.state.stage - 1);
+  }
+
+  /** Extra enemies per spawn group for the current stage (capped). */
+  private stageCountBonus(): number {
+    const st = this.config.stages;
+    return Math.min(st.countBonusCap, st.countBonusPerStage * (this.state.stage - 1));
   }
 
   private canBuildNow(): boolean {
@@ -376,7 +469,10 @@ export class GameEngine {
   private spawnEnemy(type: EnemyId): void {
     const def = this.config.enemies[type];
     const waveDef = this.config.waves[this.state.wave - 1];
-    const hp = Math.max(1, Math.round(def.hp * (waveDef ? waveDef.hpMult : 1)));
+    const hp = Math.max(
+      1,
+      Math.round(def.hp * (waveDef ? waveDef.hpMult : 1) * this.stageHpMult()),
+    );
     this.state.enemies.push({
       id: this.nextId++,
       type,
@@ -425,15 +521,46 @@ export class GameEngine {
 
   private moveEnemies(step: number, events: GameEvent[]): void {
     const time = this.state.time;
+    const speedMult = this.stageSpeedMult();
+    const tile = this.config.grid.tile;
+    // Structures on the path, in walking order (for block-and-fight).
+    const structures = this.state.towers
+      .filter((t) => this.config.towers[t.type].kind === "structure")
+      .map((t) => ({ tower: t, cell: this.pathCellIndex.get(cellKey(t.col, t.row)) ?? -1 }))
+      .filter((entry) => entry.cell >= 0)
+      .sort((a, b) => a.cell - b.cell);
+
     for (const enemy of this.state.enemies) {
       if (!enemy.alive) continue;
       const def = this.config.enemies[enemy.type];
       const slowed = enemy.slowUntil > time ? enemy.slowFactor : 1;
-      enemy.dist += def.speed * slowed * step;
+      const advance = def.speed * speedMult * slowed * step;
+
+      // Block-and-fight: stop at the first barricade at or ahead of the
+      // enemy's cell and chew through it (thorns bite back). Movement is
+      // clamped to the wall's entry edge, so no enemy can tunnel past a
+      // barricade in a single step, at any speed.
+      const blocker = this.findBlocker(enemy, structures);
+      if (blocker) {
+        const blockDist = blocker.cell * tile - tile / 2;
+        if (enemy.dist >= blockDist) {
+          this.damageStructure(blocker.tower, def.attack * step, enemy, step, events);
+          continue;
+        }
+        enemy.dist += Math.min(advance, blockDist - enemy.dist);
+        continue;
+      }
+
+      enemy.dist += advance;
       if (enemy.dist >= this.path.totalLength) {
         enemy.alive = false;
         enemy.dist = this.path.totalLength;
         this.state.lives = Math.max(0, this.state.lives - 1);
+        // Breaches cost score: reward * penalty multiplier, floored at 0.
+        const penalty = Math.round(
+          def.reward * this.stageRewardMult() * this.config.scoring.breachPenaltyMult,
+        );
+        this.state.score = Math.max(0, this.state.score - penalty);
         events.push({ type: "lifeLost", livesLeft: this.state.lives });
         const exit = this.path.points[this.path.points.length - 1];
         this.addEffect("leak", exit.x, exit.y, { radius: 30, ttl: 0.5, color: this.config.palette.spawnMarker });
@@ -445,6 +572,50 @@ export class GameEngine {
         }
       }
     }
+  }
+
+  /**
+   * The nearest structure at or ahead of the enemy's current path cell, or
+   * null when nothing blocks it. `structures` is sorted by walking order, so
+   * the first entry with cell index >= the enemy's cell index is the blocker.
+   */
+  private findBlocker(
+    enemy: Enemy,
+    structures: Array<{ tower: Tower; cell: number }>,
+  ): { tower: Tower; cell: number } | null {
+    const enemyCell = Math.round(enemy.dist / this.config.grid.tile);
+    for (const entry of structures) {
+      if (entry.cell >= enemyCell) return entry;
+    }
+    return null;
+  }
+
+  /** Apply damage to a structure; thorns reflect, destruction is final. */
+  private damageStructure(
+    tower: Tower,
+    damage: number,
+    attacker: Enemy,
+    step: number,
+    events: GameEvent[],
+  ): void {
+    // Another enemy may have finished it off earlier this same frame.
+    if (!this.state.towers.some((t) => t.id === tower.id)) return;
+    const def = this.config.towers[tower.type];
+    const stats = def.levels[tower.level - 1];
+    tower.hp = Math.max(0, (tower.hp ?? 0) - damage);
+    const thorns = stats.thorns ?? 0;
+    if (thorns > 0 && attacker.alive) attacker.hp -= thorns * step;
+    if (tower.hp > 0) return;
+    this.state.towers = this.state.towers.filter((t) => t.id !== tower.id);
+    if (this.state.selectedTowerId === tower.id) this.state.selectedTowerId = null;
+    const center = this.towerCenter(tower);
+    this.addEffect("death", center.x, center.y, {
+      radius: this.config.grid.tile * 0.7,
+      ttl: 0.4,
+      color: def.accent,
+    });
+    events.push({ type: "barricadeDestroyed" });
+    this.setMessage(`${def.name} destroyed!`, "error");
   }
 
   /**
@@ -467,7 +638,7 @@ export class GameEngine {
   private towerStep(step: number, events: GameEvent[]): void {
     for (const tower of this.state.towers) {
       const def = this.config.towers[tower.type];
-      if (def.kind === "aura") continue; // passive field, never fires
+      if (def.kind === "aura" || def.kind === "structure") continue; // passive, never fires
       const stats = def.levels[tower.level - 1];
       tower.cooldown -= step;
       if (tower.cooldown > 0) continue;
@@ -557,7 +728,9 @@ export class GameEngine {
       if (enemy.alive && enemy.hp <= 0) {
         enemy.alive = false;
         const def = this.config.enemies[enemy.type];
-        this.state.money += def.reward;
+        const reward = Math.round(def.reward * this.stageRewardMult());
+        this.state.money += reward;
+        this.state.score += reward;
         this.state.kills += 1;
         const pos = pointAtDistance(this.path, enemy.dist);
         this.addEffect("death", pos.x, pos.y, {
@@ -565,7 +738,7 @@ export class GameEngine {
           ttl: 0.35,
           color: "#ff5522",
         });
-        events.push({ type: "enemyDied", enemyType: enemy.type, reward: def.reward });
+        events.push({ type: "enemyDied", enemyType: enemy.type, reward });
       }
     }
     this.state.enemies = this.state.enemies.filter((e) => e.alive);
@@ -579,13 +752,18 @@ export class GameEngine {
     if (!allSpawned || s.enemies.length > 0) return;
 
     const waveDef = this.config.waves[s.wave - 1];
+    const bonus = Math.round(waveDef.reward * this.stageRewardMult());
     s.waveActive = false;
-    s.money += waveDef.reward;
-    events.push({ type: "waveCleared", wave: s.wave, bonus: waveDef.reward });
-    this.setMessage(`Wave ${s.wave} cleared! +${waveDef.reward} credits`, "info");
+    s.money += bonus;
+    s.score += bonus;
+    events.push({ type: "waveCleared", wave: s.wave, bonus });
+    this.setMessage(`Wave ${s.wave} cleared! +${bonus} credits`, "info");
     if (s.wave >= this.config.waves.length) {
-      s.phase = "won";
-      events.push({ type: "won" });
+      // Endless: clearing the last wave of a stage opens the next one.
+      const stageBonus = this.config.stages.stageClearBonus * s.stage;
+      s.score += stageBonus;
+      s.phase = "stageClear";
+      events.push({ type: "stageCleared", stage: s.stage, bonus: stageBonus });
     }
   }
 
@@ -638,12 +816,14 @@ export class GameEngine {
       reason === "outOfBounds"
         ? "Outside the board"
         : reason === "onPath"
-          ? "Can't build on the enemy path"
-          : reason === "occupied"
-            ? "Tile already occupied"
-            : reason === "insufficientFunds"
-              ? "Not enough credits"
-              : "Not possible right now";
+          ? "Barricades must be built on the enemy path"
+          : reason === "offPath"
+            ? "Turrets can't be built on the enemy path"
+            : reason === "occupied"
+              ? "Tile already occupied"
+              : reason === "insufficientFunds"
+                ? "Not enough credits"
+                : "Not possible right now";
     this.setMessage(text, "error");
   }
 
@@ -659,12 +839,14 @@ export class GameEngine {
     const tower = s.selectedTowerId != null ? s.towers.find((t) => t.id === s.selectedTowerId) : undefined;
     const signature = [
       s.phase,
+      s.stage,
       s.money,
       s.lives,
+      s.score,
       s.wave,
       s.waveActive,
       s.selectedTowerId ?? "",
-      tower ? `${tower.type}:${tower.level}:${tower.invested}` : "",
+      tower ? `${tower.type}:${tower.level}:${tower.invested}:${tower.hp ?? ""}` : "",
       s.message ? `${s.message.kind}:${s.message.text}` : "",
     ].join("|");
     if (signature === this.lastHudSignature) return;

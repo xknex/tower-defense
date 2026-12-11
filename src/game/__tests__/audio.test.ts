@@ -181,7 +181,7 @@ describe("audio module", () => {
       // dispose() closes the context once and further plays are inert.
       audio.dispose();
       expect(fake.counts.closed).toBe(1);
-      audio.play("win");
+      audio.play("stageClear");
       expect(fake.counts.osc).toBe(2); // no new voices after dispose
       audio.dispose(); // idempotent
       expect(fake.counts.closed).toBe(1);

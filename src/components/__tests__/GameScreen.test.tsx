@@ -68,13 +68,17 @@ describe("GameScreen", () => {
 
     // HUD status bar with the core readouts.
     expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByText("STAGE")).toBeTruthy();
     expect(screen.getByText("LIVES")).toBeTruthy();
     expect(screen.getByText("CREDITS")).toBeTruthy();
+    expect(screen.getByText("SCORE")).toBeTruthy();
 
-    // Tower panel: all four tower cards with costs.
+    // Tower panel: all five tower cards with costs.
     expect(screen.getByText("Pulse Repeater")).toBeTruthy();
     expect(screen.getByText("50cr")).toBeTruthy();
     expect(screen.getByText("Rail Lance")).toBeTruthy();
+    expect(screen.getByText("Barricade")).toBeTruthy();
+    expect(screen.getByText("40cr")).toBeTruthy();
 
     // Wave control is available only once the game is running.
     expect(screen.getByRole("button", { name: /START WAVE/ }).hasAttribute("disabled")).toBe(true);

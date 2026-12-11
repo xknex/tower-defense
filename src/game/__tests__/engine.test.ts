@@ -1,13 +1,14 @@
 /**
- * Engine tests — targeting, damage, economy, wave progression, win/lose,
+ * Engine tests — targeting, damage, economy, wave progression, stage
+ * clearing/continuation, endless-stage scaling, scoring, barricades,
  * invalid-placement handling, pause/restart, HUD subscription and
  * frame-rate independence. All pure logic; no DOM involved.
  */
 
 import { describe, expect, it } from "vitest";
-import { GAME_CONFIG, type GameConfig } from "@/game/config";
+import { GAME_CONFIG, GRID, type GameConfig } from "@/game/config";
 import { GameEngine } from "@/game/engine";
-import type { Enemy, GameEvent } from "@/game/types";
+import type { Enemy, GameEvent, WaveDef } from "@/game/types";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
@@ -237,8 +238,8 @@ describe("invalid placement handling", () => {
     const engine = new GameEngine(makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }));
     engine.start();
 
-    let events = engine.placeTower("pulse", 2, 2); // on the path
-    expect(collect(events, "invalid")[0]).toMatchObject({ type: "invalid", reason: "onPath" });
+    let events = engine.placeTower("pulse", 2, 2); // turrets may not stand on the path
+    expect(collect(events, "invalid")[0]).toMatchObject({ type: "invalid", reason: "offPath" });
     expect(engine.getState().towers).toHaveLength(0);
     expect(engine.getState().money).toBe(1000);
 
@@ -314,8 +315,8 @@ describe("wave progression", () => {
     expect(engine.getState().lives).toBe(GAME_CONFIG.economy.startLives - 6); // every grunt leaked
   });
 
-  it("wins after the final wave is cleared", () => {
-    // Two tiny waves, plenty of money, strong towers: a guaranteed win path.
+  it("clears the final wave into stageClear, then continues onto a fresh board", () => {
+    // Two tiny waves, plenty of money, strong towers: a guaranteed clear path.
     const config = makeConfig({
       economy: { ...GAME_CONFIG.economy, startMoney: 2000 },
       waves: [
@@ -331,15 +332,41 @@ describe("wave progression", () => {
     engine.placeTower("pulse", 3, 3);
     engine.startWave(); // wave 1; the loop chains wave 2 below
 
-    let won: GameEvent | undefined;
-    for (let i = 0; i < 40000 && !won; i++) {
+    let cleared: GameEvent | undefined;
+    for (let i = 0; i < 40000 && !cleared; i++) {
       const events = engine.update(0.05);
       if (engine.getState().wave === 1 && !engine.getState().waveActive) engine.startWave();
-      won = collect(events, "won")[0];
+      cleared = collect(events, "stageCleared")[0];
     }
-    expect(won).toMatchObject({ type: "won" });
-    expect(engine.getState().phase).toBe("won");
+    expect(cleared).toMatchObject({
+      type: "stageCleared",
+      stage: 1,
+      bonus: GAME_CONFIG.stages.stageClearBonus, // 100 * stage
+    });
+    expect(engine.getState().phase).toBe("stageClear");
     expect(engine.getState().wave).toBe(2);
+
+    // CONTINUE: fresh board on the next stage; credits/score/kills carry over.
+    const pathPoints = (e: GameEngine) => e.getPath().points.map((p) => `${p.x},${p.y}`).join(";");
+    const stage1Path = pathPoints(engine);
+    const before = engine.getState();
+    engine.continueStage();
+    const s = engine.getState();
+    expect(s.phase).toBe("running");
+    expect(s.stage).toBe(2);
+    expect(s.wave).toBe(0);
+    expect(s.waveActive).toBe(false);
+    expect(s.lives).toBe(GAME_CONFIG.economy.startLives);
+    expect(s.towers).toHaveLength(0);
+    expect(s.enemies).toHaveLength(0);
+    expect(s.money).toBe(before.money);
+    expect(s.score).toBe(before.score);
+    expect(s.kills).toBe(before.kills);
+    // Stage 2 runs a different path from the pool.
+    expect(pathPoints(engine)).not.toBe(stage1Path);
+    // CONTINUE is inert outside the stageClear phase.
+    engine.continueStage();
+    expect(engine.getState().stage).toBe(2);
   });
 
   it("loses when lives reach zero", () => {
@@ -445,5 +472,197 @@ describe("HUD subscription", () => {
     unsubscribe();
     engine.restart(); // no more notifications after unsubscribe
     expect(calls).toBe(2);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Barricades                                                           */
+/* ------------------------------------------------------------------ */
+
+describe("barricades", () => {
+  it("go on the path only; turrets are rejected from it", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }),
+    );
+    engine.start();
+
+    // A barricade off the path is rejected.
+    let events = engine.placeTower("barricade", 6, 5);
+    expect(collect(events, "invalid")[0]).toMatchObject({ type: "invalid", reason: "onPath" });
+    expect(engine.getState().towers).toHaveLength(0);
+
+    // A barricade on the path is placed and starts at full HP.
+    events = engine.placeTower("barricade", 2, 2);
+    expect(collect(events, "towerPlaced")).toHaveLength(1);
+    const wall = engine.getState().towers[0];
+    expect(wall.hp).toBe(GAME_CONFIG.towers.barricade.levels[0].maxHp);
+    expect(engine.getState().money).toBe(1000 - GAME_CONFIG.towers.barricade.cost);
+
+    // A turret on the path is rejected.
+    events = engine.placeTower("pulse", 1, 2);
+    expect(collect(events, "invalid")[0]).toMatchObject({ type: "invalid", reason: "offPath" });
+    expect(engine.getState().towers).toHaveLength(1);
+    expect(engine.getState().money).toBe(1000 - GAME_CONFIG.towers.barricade.cost);
+  });
+
+  it("blocks enemies on the path and takes damage while blocked", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }),
+    );
+    engine.start();
+    engine.placeTower("barricade", 2, 2); // path cell index 2 -> wall edge at dist 78
+    const wall = engine.getState().towers[0];
+    const maxHp = GAME_CONFIG.towers.barricade.levels[0].maxHp ?? 0;
+    const enemy = spawnEnemy(engine, "grunt", 0);
+
+    for (let i = 0; i < 200 && (wall.hp ?? 0) >= maxHp; i++) engine.update(0.1);
+
+    // The enemy is clamped exactly at the wall's entry edge...
+    expect(enemy.dist).toBeCloseTo(2 * GRID.tile - GRID.tile / 2, 6);
+    // ...and is chewing through the barricade (grunt attack 12/s).
+    expect(wall.hp ?? 0).toBeLessThan(maxHp);
+    expect(enemy.alive).toBe(true);
+    expect(engine.getState().lives).toBe(GAME_CONFIG.economy.startLives);
+  });
+
+  it("destroys the barricade, emits the event, and lets enemies through", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }),
+    );
+    engine.start();
+    engine.placeTower("barricade", 2, 2);
+    spawnEnemy(engine, "grunt", 0);
+
+    const events: GameEvent[] = [];
+    let destroyed = false;
+    for (let i = 0; i < 400 && !destroyed; i++) {
+      events.push(...engine.update(0.1));
+      destroyed = collect(events, "barricadeDestroyed").length > 0;
+    }
+    expect(destroyed).toBe(true);
+    expect(engine.getState().towers).toHaveLength(0);
+
+    // The freed enemy walks on past the destroyed wall.
+    const enemy = engine.getState().enemies[0];
+    for (let i = 0; i < 50; i++) engine.update(0.1);
+    expect(enemy.dist).toBeGreaterThan(2 * GRID.tile - GRID.tile / 2);
+  });
+
+  it("thorns damage enemies that chew the barricade", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }),
+    );
+    engine.start();
+    engine.placeTower("barricade", 2, 2);
+    const wall = engine.getState().towers[0];
+    wall.level = 2; // level 2: thorns 5, maxHp 300
+    wall.hp = GAME_CONFIG.towers.barricade.levels[1].maxHp ?? 0;
+
+    const enemy = spawnEnemy(engine, "grunt", 0); // 70 hp, attack 12
+    for (let i = 0; i < 400 && enemy.alive; i++) engine.update(0.1);
+
+    // Thorns (5/s) kill the grunt (~14 s) before it destroys 300 hp (12/s -> 25 s).
+    expect(enemy.alive).toBe(false);
+    expect(engine.getState().kills).toBe(1);
+    expect(engine.getState().towers).toHaveLength(1); // the wall survived
+  });
+
+  it("upgrading a barricade restores it to full HP", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 1000 } }),
+    );
+    engine.start();
+    engine.placeTower("barricade", 2, 2);
+    const wall = engine.getState().towers[0];
+    wall.hp = 10; // damaged
+    engine.clickTile(2, 2);
+    engine.upgradeSelected();
+    expect(wall.level).toBe(2);
+    expect(wall.hp).toBe(GAME_CONFIG.towers.barricade.levels[1].maxHp);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Scoring                                                              */
+/* ------------------------------------------------------------------ */
+
+describe("scoring", () => {
+  it("kills and wave clears add to the score at stage 1", () => {
+    // Two waves so clearing wave 1 is a plain wave clear (no stage bonus yet).
+    const wave: WaveDef = { groups: [{ type: "grunt", count: 1, interval: 0.5 }], hpMult: 1, reward: 10 };
+    const config = makeConfig({
+      economy: { ...GAME_CONFIG.economy, startMoney: 400 },
+      waves: [wave, { ...wave, reward: 12 }],
+    });
+    const engine = new GameEngine(config);
+    engine.start();
+    engine.placeTower("rail", 2, 3);
+    engine.startWave();
+    for (let i = 0; i < 200 && engine.getState().waveActive; i++) engine.update(0.05);
+    expect(engine.getState().kills).toBe(1);
+    // Kill reward (8) + wave bonus (10); stage 1 multipliers are 1.
+    expect(engine.getState().score).toBe(GAME_CONFIG.enemies.grunt.reward + 10);
+  });
+
+  it("breaches deduct score, floored at zero", () => {
+    const engine = new GameEngine(
+      makeConfig({
+        economy: { ...GAME_CONFIG.economy, startLives: 3 },
+        waves: GAME_CONFIG.waves.slice(0, 1),
+      }),
+    );
+    engine.start();
+    engine.startWave(); // 6 grunts, no towers -> they leak
+    for (let i = 0; i < 20000 && engine.getState().phase === "running"; i++) engine.update(0.1);
+    expect(engine.getState().phase).toBe("lost");
+    expect(engine.getState().lives).toBe(0);
+    // Each leak deducts reward * breachPenaltyMult from 0 -> stays 0.
+    expect(engine.getState().score).toBe(0);
+  });
+
+  it("breach penalty scales with the stage reward multiplier", () => {
+    const engine = new GameEngine(makeConfig({ economy: { ...GAME_CONFIG.economy, startLives: 20 } }));
+    engine.start();
+    engine.getState().stage = 2;
+    engine.getState().score = 1000; // headroom so the deduction is visible
+    spawnEnemy(engine, "grunt", engine.getPath().totalLength - 1);
+    for (let i = 0; i < 10 && engine.getState().score === 1000; i++) engine.update(0.1);
+    const expected = Math.round(
+      GAME_CONFIG.enemies.grunt.reward *
+        (1 + GAME_CONFIG.stages.rewardScalePerStage * 1) *
+        GAME_CONFIG.scoring.breachPenaltyMult,
+    );
+    expect(engine.getState().score).toBe(1000 - expected);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Endless stage scaling                                                */
+/* ------------------------------------------------------------------ */
+
+describe("endless stage scaling", () => {
+  it("scales enemy HP and speed with the stage", () => {
+    const engine = new GameEngine(makeConfig({ waves: GAME_CONFIG.waves.slice(0, 1) }));
+    engine.start();
+    engine.getState().stage = 2; // hp x1.18, speed x1.02 (under the 1.3 cap)
+    engine.startWave();
+    for (let i = 0; i < 10 && engine.getState().enemies.length === 0; i++) engine.update(0.1);
+    const enemy = engine.getState().enemies[0];
+    const grunt = GAME_CONFIG.enemies.grunt;
+    expect(enemy.maxHp).toBe(
+      Math.round(grunt.hp * GAME_CONFIG.waves[0].hpMult * GAME_CONFIG.stages.hpScaleBase),
+    );
+    const speedMult = Math.min(GAME_CONFIG.stages.speedScaleCap, GAME_CONFIG.stages.speedScaleBase);
+    // The enemy moves on its spawn frame (spawn runs before move).
+    expect(enemy.dist).toBeCloseTo(grunt.speed * speedMult * 0.1, 6);
+  });
+
+  it("adds enemies per spawn group, capped", () => {
+    const engine = new GameEngine(makeConfig({ waves: GAME_CONFIG.waves.slice(0, 1) }));
+    engine.start();
+    engine.getState().stage = 7; // count bonus min(6 * 1, 6) = 6 extra per group
+    engine.startWave();
+    // Wave 1 has one group of 6 -> 12 queued.
+    expect(engine.getState().spawnGroups[0].remaining).toBe(6 + 6);
   });
 });

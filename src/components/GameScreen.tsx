@@ -27,7 +27,13 @@ export default function GameScreen() {
 
       <div className="board-wrap">
         <GameCanvas engine={api.engine} armedTower={api.armedTower} onBoardClick={api.boardClick} />
-        <GameOverlay hud={hud} onStart={api.start} onResume={api.togglePause} onRestart={api.restart} />
+        <GameOverlay
+          hud={hud}
+          onStart={api.start}
+          onResume={api.togglePause}
+          onRestart={api.restart}
+          onContinue={api.continueStage}
+        />
       </div>
 
       <TowerPanel

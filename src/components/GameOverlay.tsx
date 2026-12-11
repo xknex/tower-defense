@@ -2,8 +2,9 @@
 
 /**
  * GameOverlay — full-board overlays for the four non-playing states:
- * ready (intro/start), paused, won, lost. Each offers the appropriate action;
- * win and lose offer Restart. Presentation only.
+ * ready (intro/start), paused, stageClear, lost. The game is endless: clearing
+ * a stage opens CONTINUE (fresh board, credits/score carry), losing ends the
+ * run. Presentation only.
  */
 
 import type { HudData } from "@/game/types";
@@ -13,9 +14,10 @@ interface GameOverlayProps {
   onStart(): void;
   onResume(): void;
   onRestart(): void;
+  onContinue(): void;
 }
 
-export default function GameOverlay({ hud, onStart, onResume, onRestart }: GameOverlayProps) {
+export default function GameOverlay({ hud, onStart, onResume, onRestart, onContinue }: GameOverlayProps) {
   if (hud.phase === "running") return null;
 
   return (
@@ -24,8 +26,9 @@ export default function GameOverlay({ hud, onStart, onResume, onRestart }: GameO
         <div className="overlay-card chamfer">
           <h1 className="overlay-title">TOWER DEFENSE</h1>
           <p className="overlay-sub hud-dim">
-            Hold the line against {hud.waveTotal} waves. Build towers on the plating beside the neon path —
-            they fire automatically. Every enemy that reaches the exit costs a life.
+            Hold the line through {hud.waveTotal} waves per stage — endlessly, on a new path each
+            stage. Build towers beside the neon path; barricades can block the path itself. Every
+            enemy that reaches the exit costs a life.
           </p>
           <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onStart}>
             START
@@ -47,14 +50,15 @@ export default function GameOverlay({ hud, onStart, onResume, onRestart }: GameO
         </div>
       )}
 
-      {hud.phase === "won" && (
+      {hud.phase === "stageClear" && (
         <div className="overlay-card chamfer">
-          <h1 className="overlay-title overlay-win">VICTORY</h1>
+          <h1 className="overlay-title overlay-win">STAGE {hud.stage} CLEARED</h1>
           <p className="overlay-sub hud-dim">
-            All {hud.waveTotal} waves repelled. {hud.kills} kills, {hud.lives} lives remaining.
+            Score {hud.score} · {hud.kills} kills. The next stage brings a new path and tougher
+            enemies — credits and score carry over, the board resets fresh.
           </p>
-          <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onRestart}>
-            PLAY AGAIN
+          <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onContinue}>
+            CONTINUE
           </button>
         </div>
       )}
@@ -63,7 +67,8 @@ export default function GameOverlay({ hud, onStart, onResume, onRestart }: GameO
         <div className="overlay-card chamfer">
           <h1 className="overlay-title overlay-lose">DEFEAT</h1>
           <p className="overlay-sub hud-dim">
-            The line was breached on wave {hud.wave} of {hud.waveTotal}. {hud.kills} kills.
+            The line was breached on stage {hud.stage}, wave {hud.wave} of {hud.waveTotal}. Final
+            score {hud.score} · {hud.kills} kills.
           </p>
           <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onRestart}>
             TRY AGAIN

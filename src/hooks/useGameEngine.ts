@@ -27,6 +27,7 @@ const FIRE_SOUND: Record<TowerId, SoundName | null> = {
   cannon: "towerFireCannon",
   frost: null, // aura towers never fire
   rail: "towerFireRail",
+  barricade: null, // structures never fire
 };
 
 export interface GameEngineApi {
@@ -42,6 +43,8 @@ export interface GameEngineApi {
   start(): void;
   togglePause(): void;
   restart(): void;
+  /** stageClear -> running: fresh board, next stage; credits/score carry. */
+  continueStage(): void;
   startWave(): void;
   upgradeSelected(): void;
   sellSelected(): void;
@@ -109,8 +112,11 @@ export function useGameEngine(): GameEngineApi {
         case "invalid":
           audio.play("invalid");
           break;
-        case "won":
-          audio.play("win");
+        case "stageCleared":
+          audio.play("stageClear");
+          break;
+        case "barricadeDestroyed":
+          audio.play("barricadeDestroyed");
           break;
         case "lost":
           audio.play("lose");
@@ -175,6 +181,12 @@ export function useGameEngine(): GameEngineApi {
     setArmedTower(null);
   }, [engine, unlockAudio]);
 
+  const continueStage = useCallback(() => {
+    unlockAudio();
+    engine.continueStage();
+    setArmedTower(null); // fresh board — nothing carried to re-arm
+  }, [engine, unlockAudio]);
+
   const startWave = useCallback(() => {
     unlockAudio();
     handleEvents(engine.startWave());
@@ -209,6 +221,7 @@ export function useGameEngine(): GameEngineApi {
     start,
     togglePause,
     restart,
+    continueStage,
     startWave,
     upgradeSelected,
     sellSelected,

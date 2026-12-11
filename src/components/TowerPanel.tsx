@@ -27,7 +27,7 @@ interface TowerPanelProps {
   onSell(): void;
 }
 
-const TOWER_ORDER: TowerId[] = ["pulse", "cannon", "frost", "rail"];
+const TOWER_ORDER: TowerId[] = ["pulse", "cannon", "frost", "rail", "barricade"];
 
 export default function TowerPanel({
   hud,
@@ -76,8 +76,19 @@ export default function TowerPanel({
               <span className="hud-dim">LV {selected.level}</span>
             </div>
             <div className="panel-selected-stats">
-              <span>DMG {selected.damage}</span>
-              <span>RNG {selected.range}</span>
+              {selected.structure ? (
+                <>
+                  <span>
+                    HP {selected.structure.hp}/{selected.structure.maxHp}
+                  </span>
+                  <span>THORNS {selected.structure.thorns}</span>
+                </>
+              ) : (
+                <>
+                  <span>DMG {selected.damage}</span>
+                  <span>RNG {selected.range}</span>
+                </>
+              )}
             </div>
             <div className="panel-selected-actions">
               <button
