@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build stage -------------------------------------------------------
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 
 # Install dependencies first so Docker layer-caches survive source edits.
@@ -14,7 +14,7 @@ RUN npm run build
 # ---- Runtime stage -----------------------------------------------------
 # Minimal image: only the standalone server bundle and static chunks.
 # No devDependencies, no source tree, no package manager in the final layer.
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \

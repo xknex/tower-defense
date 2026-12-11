@@ -22,6 +22,19 @@ npm start
 
 ## Docker
 
+With compose (recommended — hardened defaults, loopback-only binding):
+
+```bash
+docker compose up -d --build    # serves on http://127.0.0.1:8081
+```
+
+The bind address and port come from `TD_BIND` / `TD_PORT` (defaults
+`127.0.0.1:8081`) — put them in a `.env` file next to `docker-compose.yaml`.
+The service runs hardened: read-only rootfs, all capabilities dropped, no new
+privileges, 256 MB memory cap, `/healthz` healthcheck every 30 s.
+
+Or without compose:
+
 ```bash
 docker build -t tower-defense .
 docker run --rm -p 3000:3000 tower-defense
