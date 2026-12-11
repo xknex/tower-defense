@@ -1,0 +1,357 @@
+/* ------------------------------------------------------------------ */
+/* Tower Defense — minimal dark theme, no external fonts or assets.   */
+/* ------------------------------------------------------------------ */
+
+:root {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --panel: #111a2b;
+  --border: #24304a;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --danger: #f87171;
+  --ok: #4ade80;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Layout ------------------------------------------------------------ */
+
+.screen {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+}
+
+.layout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.board-wrap {
+  position: relative;
+  flex: 1 1 640px;
+  min-width: 320px;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0b1220;
+  cursor: crosshair;
+}
+
+/* HUD --------------------------------------------------------------- */
+
+.hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.hud-stats {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.stat-icon {
+  font-weight: 700;
+}
+
+.stat-icon.lives {
+  color: var(--danger);
+}
+
+.stat-icon.money {
+  color: var(--ok);
+}
+
+.muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Buttons ----------------------------------------------------------- */
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #16213a;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: #1d2b4d;
+  border-color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #082f49;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #7dd3fc;
+  border-color: #7dd3fc;
+}
+
+.btn-danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.btn-large {
+  font-size: 16px;
+  padding: 12px 24px;
+}
+
+/* Compact icon-only button (mute toggle in the HUD). */
+.btn-icon {
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Visually hidden but available to screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Tower panel ------------------------------------------------------- */
+
+.tower-panel {
+  flex: 0 0 280px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.tower-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: #16213a;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.tower-card:hover {
+  border-color: var(--accent);
+}
+
+.tower-card.active {
+  border-color: var(--accent);
+  background: #12314a;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.tower-card.unaffordable {
+  opacity: 0.55;
+}
+
+.tower-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tower-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.tower-name {
+  font-weight: 700;
+  font-size: 14px;
+  flex: 1;
+}
+
+.tower-cost {
+  font-weight: 700;
+  color: var(--ok);
+  font-size: 14px;
+}
+
+.tower-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.tower-stats {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.selected-tower {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.selected-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.panel-hint {
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Overlay ----------------------------------------------------------- */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.72);
+  border-radius: 8px;
+  z-index: 5;
+}
+
+.overlay-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 32px;
+  max-width: 420px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+}
+
+.overlay-card h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.overlay-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Feedback toast ---------------------------------------------------- */
+
+.feedback {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 6;
+  pointer-events: none;
+  max-width: 90%;
+}
+
+.feedback-error {
+  background: rgba(248, 113, 113, 0.15);
+  border: 1px solid var(--danger);
+  color: #fecaca;
+}
+
+.feedback-info {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid var(--accent);
+  color: #bae6fd;
+}
+
+/* Narrow screens ---------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .tower-panel {
+    flex: 1 1 100%;
+  }
+}
