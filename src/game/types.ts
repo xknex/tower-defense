@@ -159,6 +159,14 @@ export interface ScoringConfig {
   breachPenaltyMult: number;
 }
 
+/** Hull repair rules (see REPAIR in config.ts). */
+export interface RepairConfig {
+  /** Credits for the first repair purchase of a stage. */
+  baseCost: number;
+  /** Credits added to the cost of every further repair purchase (per stage). */
+  costStep: number;
+}
+
 /* ------------------------------------------------------------------ */
 /* Runtime entities (owned by the engine)                               */
 /* ------------------------------------------------------------------ */
@@ -240,6 +248,8 @@ export interface GameState {
   /** Accumulated engine time in seconds (drives slow linger deadlines). */
   time: number;
   kills: number;
+  /** Hull repair purchases made this stage (drives the escalating cost). */
+  repairs: number;
 }
 
 export type EffectKind = "splash" | "spark" | "death" | "beam" | "leak" | "spawn";
@@ -285,6 +295,7 @@ export type GameEvent =
   | { type: "towerFired"; towerType: TowerId }
   | { type: "enemyDied"; enemyType: EnemyId; reward: number }
   | { type: "lifeLost"; livesLeft: number }
+  | { type: "hullRepaired"; repaired: number; cost: number; hullLeft: number }
   | { type: "waveStarted"; wave: number }
   | { type: "waveCleared"; wave: number; bonus: number }
   | { type: "stageCleared"; stage: number; bonus: number }
@@ -326,6 +337,8 @@ export interface HudData {
   message: HudMessage | null;
   /** Whether building/upgrading is allowed in the current phase. */
   canBuild: boolean;
+  /** Credits required for the next hull repair purchase this stage. */
+  repairCost: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -346,6 +359,7 @@ export type SoundName =
   | "invalid"
   | "stageClear"
   | "barricadeDestroyed"
+  | "repair"
   | "lose";
 
 /** Declarative description of one procedural sound. */

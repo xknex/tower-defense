@@ -48,6 +48,8 @@ export interface GameEngineApi {
   startWave(): void;
   upgradeSelected(): void;
   sellSelected(): void;
+  /** Repair all hull damage; the cost rises with each purchase this stage. */
+  repairHull(): void;
   toggleMute(): void;
 }
 
@@ -105,6 +107,9 @@ export function useGameEngine(): GameEngineApi {
           break;
         case "lifeLost":
           audio.play("lifeLost");
+          break;
+        case "hullRepaired":
+          audio.play("repair");
           break;
         case "waveStarted":
           audio.play("waveStart");
@@ -202,6 +207,11 @@ export function useGameEngine(): GameEngineApi {
     handleEvents(engine.sellSelected());
   }, [engine, handleEvents, unlockAudio]);
 
+  const repairHull = useCallback(() => {
+    unlockAudio();
+    handleEvents(engine.repairHull());
+  }, [engine, handleEvents, unlockAudio]);
+
   const toggleMute = useCallback(() => {
     unlockAudio();
     setMuted((prev) => {
@@ -225,6 +235,7 @@ export function useGameEngine(): GameEngineApi {
     startWave,
     upgradeSelected,
     sellSelected,
+    repairHull,
     toggleMute,
   };
 }

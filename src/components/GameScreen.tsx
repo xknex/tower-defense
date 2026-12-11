@@ -45,6 +45,7 @@ export default function GameScreen() {
         onRestart={api.restart}
         onUpgrade={api.upgradeSelected}
         onSell={api.sellSelected}
+        onRepair={api.repairHull}
       />
     </main>
   );

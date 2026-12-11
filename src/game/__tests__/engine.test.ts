@@ -1,8 +1,8 @@
 /**
  * Engine tests — targeting, damage, economy, wave progression, stage
  * clearing/continuation, endless-stage scaling, scoring, barricades,
- * invalid-placement handling, pause/restart, HUD subscription and
- * frame-rate independence. All pure logic; no DOM involved.
+ * hull repair, invalid-placement handling, pause/restart, HUD
+ * subscription and frame-rate independence. All pure logic; no DOM involved.
  */
 
 import { describe, expect, it } from "vitest";
@@ -664,5 +664,110 @@ describe("endless stage scaling", () => {
     engine.startWave();
     // Wave 1 has one group of 6 -> 12 queued.
     expect(engine.getState().spawnGroups[0].remaining).toBe(6 + 6);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Hull repair                                                          */
+/* ------------------------------------------------------------------ */
+
+describe("hull repair", () => {
+  it("repairs all damaged hull for the escalating cost", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 500 } }),
+    );
+    engine.start();
+    engine.startWave(); // 6 grunts, no towers -> they leak
+    // Let three breaches land (hull 20 -> 17), then repair mid-wave.
+    for (let i = 0; i < 20000 && engine.getState().lives > 17; i++) engine.update(0.1);
+    expect(engine.getState().lives).toBe(17);
+
+    const events = engine.repairHull();
+    expect(collect(events, "hullRepaired")[0]).toMatchObject({
+      type: "hullRepaired",
+      repaired: 3,
+      cost: GAME_CONFIG.repair.baseCost, // first purchase of the stage
+      hullLeft: GAME_CONFIG.economy.startLives,
+    });
+    expect(engine.getState().lives).toBe(GAME_CONFIG.economy.startLives);
+    expect(engine.getState().money).toBe(500 - GAME_CONFIG.repair.baseCost);
+    expect(engine.getState().repairs).toBe(1);
+    expect(engine.getHudData().repairCost).toBe(
+      GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep,
+    );
+  });
+
+  it("each further repair costs more; an intact hull is a safe no-op", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 500 } }),
+    );
+    engine.start();
+
+    // Intact hull: nothing to repair — feedback message only, no charge.
+    const noop = engine.repairHull();
+    expect(collect(noop, "hullRepaired")).toHaveLength(0);
+    expect(engine.getState().money).toBe(500);
+    expect(engine.getState().repairs).toBe(0);
+    expect(engine.getHudData().message?.text).toContain("full integrity");
+
+    // Damage the hull directly, then repair twice: base cost, then +costStep.
+    engine.getState().lives = 15;
+    engine.repairHull();
+    expect(engine.getState().money).toBe(500 - GAME_CONFIG.repair.baseCost);
+    expect(engine.getState().repairs).toBe(1);
+    expect(engine.getHudData().repairCost).toBe(
+      GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep,
+    );
+
+    engine.getState().lives = 10;
+    const events = engine.repairHull();
+    expect(collect(events, "hullRepaired")[0]).toMatchObject({
+      repaired: 10,
+      cost: GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep,
+      hullLeft: GAME_CONFIG.economy.startLives,
+    });
+    expect(engine.getState().money).toBe(
+      500 - GAME_CONFIG.repair.baseCost - (GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep),
+    );
+    expect(engine.getState().repairs).toBe(2);
+  });
+
+  it("refuses repairs without funds and after the game ends", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 10 } }),
+    );
+    engine.start();
+    engine.getState().lives = 15; // damaged
+
+    // Cost 40 > 10 credits: invalid feedback, state untouched.
+    const events = engine.repairHull();
+    expect(collect(events, "invalid")[0]).toMatchObject({ type: "invalid", reason: "insufficientFunds" });
+    expect(engine.getState().money).toBe(10);
+    expect(engine.getState().lives).toBe(15);
+    expect(engine.getState().repairs).toBe(0);
+
+    // After the game ends, repairs are refused like every other action.
+    engine.getState().phase = "lost";
+    const late = engine.repairHull();
+    expect(collect(late, "invalid")[0]).toMatchObject({ type: "invalid", reason: "wrongPhase" });
+    expect(engine.getState().repairs).toBe(0);
+  });
+
+  it("resets the repair counter when a new stage begins", () => {
+    const engine = new GameEngine(
+      makeConfig({ economy: { ...GAME_CONFIG.economy, startMoney: 500 } }),
+    );
+    engine.start();
+    engine.getState().lives = 10;
+    engine.repairHull(); // base cost spent, repairs = 1
+    expect(engine.getHudData().repairCost).toBe(
+      GAME_CONFIG.repair.baseCost + GAME_CONFIG.repair.costStep,
+    );
+
+    // Force the stage-clear transition the way a real clear would.
+    engine.getState().phase = "stageClear";
+    engine.continueStage();
+    expect(engine.getState().repairs).toBe(0);
+    expect(engine.getHudData().repairCost).toBe(GAME_CONFIG.repair.baseCost);
   });
 });

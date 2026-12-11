@@ -6,14 +6,14 @@
  * Left: tower cards with cost + trade-off blurb; clicking arms/disarms a type
  *       for placement (ghost follows the cursor on the board).
  * Middle: selected-tower readout with Upgrade and Sell (partial refund).
- * Right: wave control (Start Wave), Pause/Resume, Restart.
+ * Right: wave control (Start Wave), Pause/Resume, hull Repair, Restart.
  *
  * Buttons stay enabled even when unaffordable — clicking then produces the
  * engine's `invalid` feedback (buzzer + HUD message), which is the required
  * "clear feedback for insufficient funds".
  */
 
-import { TOWERS } from "@/game/config";
+import { ECONOMY, TOWERS } from "@/game/config";
 import type { HudData, TowerId } from "@/game/types";
 
 interface TowerPanelProps {
@@ -25,6 +25,7 @@ interface TowerPanelProps {
   onRestart(): void;
   onUpgrade(): void;
   onSell(): void;
+  onRepair(): void;
 }
 
 const TOWER_ORDER: TowerId[] = ["pulse", "cannon", "frost", "rail", "barricade"];
@@ -38,6 +39,7 @@ export default function TowerPanel({
   onRestart,
   onUpgrade,
   onSell,
+  onRepair,
 }: TowerPanelProps) {
   const selected = hud.selected;
   const waveDone = hud.wave >= hud.waveTotal;
@@ -125,6 +127,19 @@ export default function TowerPanel({
           disabled={hud.phase !== "running" && hud.phase !== "paused"}
         >
           {hud.phase === "paused" ? "RESUME" : "PAUSE"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-amber"
+          onClick={onRepair}
+          disabled={!hud.canBuild || hud.lives >= ECONOMY.startLives}
+          title={
+            hud.lives >= ECONOMY.startLives
+              ? "Hull at full integrity"
+              : `Repair all hull damage for ${hud.repairCost}cr — cost rises with each repair`
+          }
+        >
+          REPAIR {hud.repairCost}cr
         </button>
         <button type="button" className="btn btn-red" onClick={onRestart}>
           RESTART

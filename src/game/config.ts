@@ -7,7 +7,8 @@
  *    WAVES and ECONOMY below. Change numbers here only; no logic needs edits.
  *  - Endless progression lives in STAGES (per-stage scaling + path pool size)
  *    and SCORING (breach penalty). Stage s re-runs the wave template on a new
- *    path; kills/wave clears/stage clears add score, breaches deduct.
+ *    path; kills/wave clears/stage clears add score, breaches deduct. Hull
+ *    repair costs live in REPAIR (each purchase costs more than the last).
  *  - Layout lives in GRID and PATH_WAYPOINTS. PATH_WAYPOINTS are grid cell
  *    coordinates [col, row]; the first entry is the entry point (often on an
  *    edge), the last is the exit. Segments must be axis-aligned.
@@ -28,6 +29,7 @@ import type {
   EnemyDef,
   EnemyId,
   GridConfig,
+  RepairConfig,
   ScoringConfig,
   StagesConfig,
   TowerDef,
@@ -260,6 +262,21 @@ export const SCORING: ScoringConfig = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Hull repair                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Hull breaches: every enemy that reaches the exit damages the hull by 1.
+ * A repair purchase restores ALL damaged hull in one action; every purchase
+ * this stage costs more than the last: baseCost + costStep * repairs-so-far.
+ * The repair counter resets with the board each stage (hull resets too).
+ */
+export const REPAIR: RepairConfig = {
+  baseCost: 40, // first repair purchase of a stage
+  costStep: 20, // each further purchase costs 20cr more (40/60/80/...)
+};
+
+/* ------------------------------------------------------------------ */
 /* Art direction (palette)                                              */
 /* ------------------------------------------------------------------ */
 
@@ -331,6 +348,7 @@ export const AUDIO: AudioSettings = {
     invalid: { waveform: "square", freqFrom: 160, freqTo: 110, duration: 0.12, gain: 0.3 },
     stageClear: { waveform: "triangle", freqFrom: 330, freqTo: 990, duration: 0.7, gain: 0.35 },
     barricadeDestroyed: { noise: true, freqFrom: 0, freqTo: 0, duration: 0.3, gain: 0.4, noiseCutoff: 700 },
+    repair: { waveform: "triangle", freqFrom: 440, freqTo: 660, duration: 0.18, gain: 0.3 },
     lose: { waveform: "sawtooth", freqFrom: 330, freqTo: 80, duration: 0.7, gain: 0.35 },
   },
 };
@@ -348,6 +366,7 @@ export interface GameConfig {
   economy: EconomyConfig;
   stages: StagesConfig;
   scoring: ScoringConfig;
+  repair: RepairConfig;
   palette: typeof PALETTE;
   audio: AudioSettings;
 }
@@ -363,6 +382,7 @@ export const GAME_CONFIG: GameConfig = {
   economy: ECONOMY,
   stages: STAGES,
   scoring: SCORING,
+  repair: REPAIR,
   palette: PALETTE,
   audio: AUDIO,
 };

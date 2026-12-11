@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Hud — the top status bar: stage / wave / score / lives / credits / kills,
+ * Hud — the top status bar: stage / wave / score / hull / credits / kills,
  * transient feedback messages, and the mute toggle. Pure presentation; all
  * values come from the HudData snapshot. Colors follow the gallery's
  * terminal-HUD language: cyan labels, amber values, monospace type,
@@ -37,7 +37,7 @@ export default function Hud({ hud, muted, onToggleMute }: HudProps) {
           <span className="hud-value hud-amber">{hud.score}</span>
         </div>
         <div className="hud-stat">
-          <span className="hud-label">LIVES</span>
+          <span className="hud-label">HULL</span>
           <span className={`hud-value ${livesLow ? "hud-red" : "hud-green"}`}>{hud.lives}</span>
         </div>
         <div className="hud-stat">

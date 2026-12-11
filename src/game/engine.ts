@@ -132,6 +132,7 @@ export class GameEngine {
       selected,
       message: s.message,
       canBuild: s.phase === "ready" || s.phase === "running" || s.phase === "paused",
+      repairCost: this.repairCost(),
     };
   }
 
@@ -353,6 +354,44 @@ export class GameEngine {
     return this.finish(events);
   }
 
+  /** Credits required for the next hull repair purchase this stage. */
+  private repairCost(): number {
+    const r = this.config.repair;
+    return r.baseCost + r.costStep * this.state.repairs;
+  }
+
+  /**
+   * Repair the hull: one purchase restores ALL damaged hull (every enemy that
+   * reached the exit was a hull breach). Each purchase this stage costs more
+   * than the last. Fail-safe like the build actions: invalid states emit
+   * feedback, never throw.
+   */
+  repairHull(): GameEvent[] {
+    const events: GameEvent[] = [];
+    const s = this.state;
+    if (!this.canBuildNow()) {
+      this.raiseInvalid("wrongPhase", events);
+      return this.finish(events);
+    }
+    if (s.lives >= this.config.economy.startLives) {
+      this.setMessage("Hull is already at full integrity", "info");
+      this.syncHud();
+      return events;
+    }
+    const cost = this.repairCost();
+    if (s.money < cost) {
+      this.raiseInvalid("insufficientFunds", events);
+      return this.finish(events);
+    }
+    const repaired = this.config.economy.startLives - s.lives;
+    s.money -= cost;
+    s.lives = this.config.economy.startLives;
+    s.repairs += 1;
+    events.push({ type: "hullRepaired", repaired, cost, hullLeft: s.lives });
+    this.setMessage(`Hull repaired +${repaired} (-${cost}cr)`, "info");
+    return this.finish(events);
+  }
+
   /* ---------------------------------------------------------------- */
   /* Simulation step                                                    */
   /* ---------------------------------------------------------------- */
@@ -410,6 +449,7 @@ export class GameEngine {
       messageTtl: 0,
       time: 0,
       kills: carry?.kills ?? 0,
+      repairs: 0,
     };
   }
 
@@ -564,7 +604,7 @@ export class GameEngine {
         events.push({ type: "lifeLost", livesLeft: this.state.lives });
         const exit = this.path.points[this.path.points.length - 1];
         this.addEffect("leak", exit.x, exit.y, { radius: 30, ttl: 0.5, color: this.config.palette.spawnMarker });
-        this.setMessage("Enemy breached the line!", "error");
+        this.setMessage("Hull breach! -1 hull", "error");
         if (this.state.lives <= 0) {
           this.state.phase = "lost";
           this.state.waveActive = false;
@@ -845,6 +885,7 @@ export class GameEngine {
       s.score,
       s.wave,
       s.waveActive,
+      s.repairs,
       s.selectedTowerId ?? "",
       tower ? `${tower.type}:${tower.level}:${tower.invested}:${tower.hp ?? ""}` : "",
       s.message ? `${s.message.kind}:${s.message.text}` : "",

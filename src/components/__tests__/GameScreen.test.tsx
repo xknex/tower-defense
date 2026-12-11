@@ -69,7 +69,7 @@ describe("GameScreen", () => {
     // HUD status bar with the core readouts.
     expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.getByText("STAGE")).toBeTruthy();
-    expect(screen.getByText("LIVES")).toBeTruthy();
+    expect(screen.getByText("HULL")).toBeTruthy();
     expect(screen.getByText("CREDITS")).toBeTruthy();
     expect(screen.getByText("SCORE")).toBeTruthy();
 
@@ -82,6 +82,9 @@ describe("GameScreen", () => {
 
     // Wave control is available only once the game is running.
     expect(screen.getByRole("button", { name: /START WAVE/ }).hasAttribute("disabled")).toBe(true);
+
+    // Hull repair: disabled while the hull is intact (ready phase, full hull).
+    expect(screen.getByRole("button", { name: /REPAIR/ }).hasAttribute("disabled")).toBe(true);
 
     expect(errorSpy).not.toHaveBeenCalled();
   });

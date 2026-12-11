@@ -28,7 +28,8 @@ export default function GameOverlay({ hud, onStart, onResume, onRestart, onConti
           <p className="overlay-sub hud-dim">
             Hold the line through {hud.waveTotal} waves per stage — endlessly, on a new path each
             stage. Build towers beside the neon path; barricades can block the path itself. Every
-            enemy that reaches the exit costs a life.
+            enemy that reaches the exit breaches the hull. Repair the hull with
+            credits between waves — every repair costs more than the last.
           </p>
           <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onStart}>
             START
@@ -67,7 +68,7 @@ export default function GameOverlay({ hud, onStart, onResume, onRestart, onConti
         <div className="overlay-card chamfer">
           <h1 className="overlay-title overlay-lose">DEFEAT</h1>
           <p className="overlay-sub hud-dim">
-            The line was breached on stage {hud.stage}, wave {hud.wave} of {hud.waveTotal}. Final
+            The hull was breached on stage {hud.stage}, wave {hud.wave} of {hud.waveTotal}. Final
             score {hud.score} · {hud.kills} kills.
           </p>
           <button type="button" className="btn btn-cyan btn-primary btn-big" onClick={onRestart}>
