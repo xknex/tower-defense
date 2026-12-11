@@ -1,0 +1,412 @@
+/*
+ * Global styles — NeonCore terminal-HUD language translated to CSS.
+ * Colors mirror PALETTE in src/game/config.ts (keep the two in sync when
+ * tuning the look). Monospace type, near-black panels, cyan/amber neon,
+ * chamfered corners via clip-path.
+ */
+
+:root {
+  --bg: #0a0c12;
+  --panel: #12141a;
+  --panel-raised: #15171e;
+  --border: #2a2e35;
+  --text: #e8f0f2;
+  --muted: #8a93a3;
+  --cyan: #19e6e0;
+  --amber: #ff8a3c;
+  --red: #ff4d4d;
+  --green: #39ff8a;
+  --mono: "Cascadia Mono", "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  letter-spacing: 0.02em;
+}
+
+button {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+
+/* Chamfered panel: cut the top-left and bottom-right corners (gallery look). */
+.chamfer {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+.game-screen {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100vh;
+}
+
+.game-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.game-title {
+  color: var(--cyan);
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: 0 0 12px rgba(25, 230, 224, 0.5);
+}
+
+.game-subtitle {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ */
+/* HUD bar                                                             */
+/* ------------------------------------------------------------------ */
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(10, 14, 22, 0.85);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--cyan);
+  border-right: 2px solid var(--amber);
+  padding: 8px 14px;
+}
+
+.hud-stats {
+  display: flex;
+  gap: 18px;
+}
+
+.hud-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hud-label {
+  font-size: 9px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.hud-value {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hud-cyan {
+  color: var(--cyan);
+}
+
+.hud-amber {
+  color: var(--amber);
+}
+
+.hud-red {
+  color: var(--red);
+}
+
+.hud-green {
+  color: var(--green);
+}
+
+.hud-dim {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.hud-message {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  min-height: 16px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Board + overlay                                                     */
+/* ------------------------------------------------------------------ */
+
+.board-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 12, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.overlay-card {
+  background: rgba(10, 14, 22, 0.92);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--cyan);
+  border-bottom: 2px solid var(--amber);
+  padding: 28px 36px;
+  text-align: center;
+  max-width: 460px;
+}
+
+.overlay-title {
+  margin: 0 0 10px;
+  font-size: 26px;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+  text-shadow: 0 0 16px rgba(25, 230, 224, 0.6);
+}
+
+.overlay-win {
+  color: var(--green);
+  text-shadow: 0 0 16px rgba(57, 255, 138, 0.6);
+}
+
+.overlay-lose {
+  color: var(--red);
+  text-shadow: 0 0 16px rgba(255, 77, 77, 0.6);
+}
+
+.overlay-sub {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 18px;
+}
+
+.overlay-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                             */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  background: var(--panel-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  font-size: 11px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 10px rgba(25, 230, 224, 0.25);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-cyan {
+  border-color: rgba(25, 230, 224, 0.5);
+  color: var(--cyan);
+}
+
+.btn-amber {
+  border-color: rgba(255, 138, 60, 0.5);
+  color: var(--amber);
+}
+
+.btn-amber:hover:not(:disabled) {
+  border-color: var(--amber);
+  box-shadow: 0 0 10px rgba(255, 138, 60, 0.25);
+}
+
+.btn-red {
+  border-color: rgba(255, 77, 77, 0.5);
+  color: var(--red);
+}
+
+.btn-red:hover:not(:disabled) {
+  border-color: var(--red);
+  box-shadow: 0 0 10px rgba(255, 77, 77, 0.25);
+}
+
+.btn-primary {
+  font-weight: 700;
+}
+
+.btn-big {
+  font-size: 14px;
+  padding: 12px 30px;
+}
+
+.btn-icon {
+  padding: 6px 10px;
+  font-size: 10px;
+}
+
+.btn-muted {
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tower panel                                                         */
+/* ------------------------------------------------------------------ */
+
+.panel {
+  display: flex;
+  gap: 14px;
+  background: rgba(10, 14, 22, 0.85);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  align-items: stretch;
+}
+
+.panel-towers {
+  display: flex;
+  gap: 8px;
+  flex: 1.4;
+}
+
+.tower-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.tower-card:hover {
+  border-color: var(--cyan);
+}
+
+.tower-card-armed {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(25, 230, 224, 0.35), inset 0 0 8px rgba(25, 230, 224, 0.08);
+}
+
+.tower-card-poor .tower-card-cost {
+  color: var(--red);
+}
+
+.tower-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.tower-card-cost {
+  font-size: 11px;
+  color: var(--amber);
+}
+
+.tower-card-blurb {
+  font-size: 9px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.panel-selected {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 0 14px;
+  justify-content: center;
+}
+
+.panel-selected-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.panel-selected-stats {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.panel-selected-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.panel-selected-empty {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.panel-controls {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+
+.panel-controls .btn {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Small screens                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 720px) {
+  .panel {
+    flex-direction: column;
+  }
+
+  .panel-towers {
+    flex-wrap: wrap;
+  }
+
+  .tower-card {
+    min-width: 45%;
+  }
+
+  .panel-selected {
+    border-left: none;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 0;
+  }
+}

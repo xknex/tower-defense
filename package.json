@@ -1,0 +1,31 @@
+{
+  "name": "tower-defense",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Classic tower defense — Next.js App Router, HTML5 Canvas, procedural Web Audio sound",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "^28.1.0",
+    "typescript": "^5",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}
