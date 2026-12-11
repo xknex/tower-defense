@@ -199,10 +199,10 @@ export const ECONOMY: EconomyConfig = {
 /* ------------------------------------------------------------------ */
 
 /**
- * Canvas colors. Translated from the NeonCore concept-art gallery
- * (http://dockerb0x.lan:8085/): near-black backgrounds, dark teal-gray deck
- * plating, cyan neon path strips, amber/orange emissive accents, crimson
- * bosses, green/red placement ghosts, monospace terminal HUD.
+ * Canvas colors. Translated from the NeonCore concept-art style guide:
+ * near-black backgrounds, dark teal-gray deck plating, cyan neon path
+ * strips, amber/orange emissive accents, crimson bosses, green/red
+ * placement ghosts, monospace terminal HUD.
  * Tuning the look means editing only this object.
  */
 export const PALETTE = {

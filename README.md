@@ -20,6 +20,18 @@ npm run build
 npm start
 ```
 
+## Docker
+
+```bash
+docker build -t tower-defense .
+docker run --rm -p 3000:3000 tower-defense
+```
+
+The multi-stage Dockerfile installs with `npm ci` and builds with Next's
+standalone output, then ships only the self-contained server bundle on a slim
+Node base image — no devDependencies, no source tree. It runs as the non-root
+`node` user and health-checks `/healthz` every 30 s.
+
 ## Test & typecheck
 
 ```bash

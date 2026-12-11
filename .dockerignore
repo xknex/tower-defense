@@ -1,0 +1,16 @@
+# Version control and build artifacts are never needed inside the image.
+.git
+.gitignore
+.next
+node_modules
+npm-debug.log*
+
+# Docs and tests are not part of the runtime artifact.
+README.md
+AGENTS.md
+src/**/__tests__/**
+
+# Docker files themselves.
+Dockerfile
+.dockerignore
+docker-compose.yml
